@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Kairos Voice</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#262b35; --ink:#e9ecf1; --mute:#8a93a3; --acc:#f2b84b; --blue:#6aa7ff; --red:#ef6b6b; --green:#5cc98b; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--ink); font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+  #app { max-width:520px; margin:0 auto; min-height:100%; display:flex; flex-direction:column; padding:16px 18px 24px; }
+  header { display:flex; justify-content:space-between; align-items:center; }
+  h1 { margin:0; font-size:26px; letter-spacing:.5px; }
+  h1 span { color:var(--acc); }
+  .link { background:none; border:none; color:var(--mute); font-size:14px; padding:8px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin-top:16px; }
+  label { display:block; font-size:13px; color:var(--mute); margin:12px 0 6px; }
+  input, select { width:100%; padding:12px; border-radius:10px; border:1px solid var(--line); background:#0c0e12; color:var(--ink); font-size:16px; }
+  .btn { width:100%; margin-top:16px; padding:14px; border:none; border-radius:12px; background:var(--acc); color:#111; font-weight:700; font-size:16px; }
+  .btn.ghost { background:transparent; color:var(--ink); border:1px solid var(--line); font-weight:600; }
+  .modes { display:flex; gap:8px; margin-top:18px; }
+  .chip { flex:1; padding:11px; border-radius:24px; border:1px solid var(--line); background:transparent; color:var(--mute); font-size:15px; font-weight:600; }
+  .chip.on { background:var(--ink); color:#111; border-color:var(--ink); }
+  #mockopts { display:flex; gap:8px; margin-top:10px; }
+  #mockopts select { flex:1; } #mockopts input { flex:1.3; }
+  .stage { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:26px 0 10px; }
+  #orb { width:190px; height:190px; border-radius:50%; border:none; background:radial-gradient(circle at 35% 30%, #ffd88a, var(--acc) 45%, #b07a16); color:#111; font-size:17px; font-weight:700; box-shadow:0 0 0 0 rgba(242,184,75,.5); transition:transform .2s; }
+  #orb.connecting { animation:pulse 1.2s infinite; opacity:.8; }
+  #orb.listening { background:radial-gradient(circle at 35% 30%, #a9cbff, var(--blue) 50%, #2d5fb0); color:#fff; animation:pulse 2s infinite; }
+  #orb.speaking { background:radial-gradient(circle at 35% 30%, #ffd88a, var(--acc) 45%, #b07a16); transform:scale(1.06); animation:pulse .9s infinite; }
+  #orb.thinking { background:radial-gradient(circle at 35% 30%, #d6d9df, #8a93a3 55%, #4b515c); color:#fff; animation:pulse 1.4s infinite; }
+  @keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(242,184,75,.45); } 70% { box-shadow:0 0 0 28px rgba(242,184,75,0); } 100% { box-shadow:0 0 0 0 rgba(242,184,75,0); } }
+  #status { margin-top:18px; color:var(--mute); font-size:15px; text-align:center; min-height:22px; }
+  #controls { display:flex; gap:10px; width:100%; margin-top:16px; }
+  #controls .btn { margin-top:0; }
+  #captions { margin-top:14px; font-size:15px; line-height:1.45; max-height:34vh; overflow-y:auto; }
+  .cap { padding:6px 0; border-top:1px solid var(--line); }
+  .cap:first-child { border-top:none; }
+  .cap.you { color:var(--mute); }
+  .cap.you::before { content:"You: "; color:var(--blue); }
+  .cap.kairos::before { content:"Kairos: "; color:var(--acc); }
+  .cap.tool { color:var(--green); font-size:13px; }
+  #feedback { white-space:pre-line; font-size:15px; line-height:1.5; }
+  .hint { color:var(--mute); font-size:13px; margin-top:10px; line-height:1.4; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Kai<span>ros</span></h1>
+    <button class="link" id="gear">Settings</button>
+  </header>
+
+  <section class="card" id="setup" hidden>
+    <div style="font-weight:700">Connect to your Kairos</div>
+    <div class="hint">Run step5_voiceSetup in your Kairos Apps Script project. It prints these two values.</div>
+    <label for="url">Kairos URL (ends with /exec)</label>
+    <input id="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off">
+    <label for="code">Voice code</label>
+    <input id="code" placeholder="12 characters" autocomplete="off">
+    <button class="btn" id="save">Save and test</button>
+    <div id="setupMsg" class="hint"></div>
+  </section>
+
+  <section id="main" hidden>
+    <div class="modes">
+      <button class="chip on" data-mode="assistant">Assistant</button>
+      <button class="chip" data-mode="mock">Mock interview</button>
+    </div>
+    <div id="mockopts" hidden>
+      <select id="domain">
+        <option value="consulting">Consulting</option>
+        <option value="product">Product</option>
+        <option value="marketing">Marketing</option>
+        <option value="hr">HR</option>
+      </select>
+      <input id="company" placeholder="Company (optional)">
+    </div>
+    <div class="stage">
+      <button id="orb">Tap to talk</button>
+      <div id="status">Ready</div>
+      <div id="controls" hidden>
+        <button class="btn ghost" id="mute">Mute</button>
+        <button class="btn" id="end">End</button>
+      </div>
+    </div>
+    <div id="captions"></div>
+    <div class="card" id="fbCard" hidden><div id="feedback"></div></div>
+    <div class="hint" id="tip">Earphones work best. Keep the screen on while talking. You can interrupt Kairos any time.</div>
+  </section>
+</div>
+
+<script type="module">
+// ---------- storage (falls back to memory if the browser blocks it) ----------
+const mem = {};
+const store = {
+  get: k => { try { return localStorage.getItem(k); } catch (e) { return mem[k] || null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { mem[k] = v; } }
+};
+const $ = id => document.getElementById(id);
+
+// ---------- Gemini SDK ----------
+let GoogleGenAI = null, Modality = null;
+async function loadSdk() {
+  if (GoogleGenAI) return;
+  for (const u of ['https://esm.run/@google/genai', 'https://esm.sh/@google/genai']) {
+    try { const m = await import(u); GoogleGenAI = m.GoogleGenAI; Modality = m.Modality; return; }
+    catch (e) { console.warn('SDK load failed', u, e); }
+  }
+  throw new Error('Could not load the Gemini library. Check your internet.');
+}
+
+// ---------- talking to Kairos (Apps Script) ----------
+async function api(op, extra) {
+  const url = store.get('kairos_url'), code = store.get('kairos_code');
+  const res = await fetch(url + '?action=voice', {
+    method: 'POST', redirect: 'follow',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(Object.assign({ op, code }, extra || {}))
+  });
+  const j = await res.json();
+  if (!j.ok) throw new Error(j.error || 'Kairos error');
+  return j;
+}
+
+// ---------- state ----------
+let mode = 'assistant';
+let session = null, connId = 0, activeId = 0, pending = null;
+let micStream = null, micCtx = null, worklet = null, muted = false;
+let playCtx = null, nextT = 0, sources = [];
+let transcript = [], live = { you: '', kairos: '' }, startedAt = 0;
+let inCall = false, ending = false, cfg = null, wakeLock = null, reconnects = 0;
+
+function setStatus(t) { $('status').textContent = t; }
+function setOrb(state, label) { $('orb').className = state || ''; $('orb').textContent = label; }
+
+// ---------- setup screen ----------
+function showSetup(msg) {
+  $('setup').hidden = false; $('main').hidden = true;
+  $('url').value = store.get('kairos_url') || ''; $('code').value = store.get('kairos_code') || '';
+  $('setupMsg').textContent = msg || '';
+}
+function showMain() { $('setup').hidden = true; $('main').hidden = false; }
+$('gear').onclick = () => { if (!inCall) showSetup(); };
+$('save').onclick = async () => {
+  const u = $('url').value.trim(), c = $('code').value.trim();
+  if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)) { $('setupMsg').textContent = 'The URL should start with https://script.google.com and end with /exec'; return; }
+  store.set('kairos_url', u); store.set('kairos_code', c);
+  $('setupMsg').textContent = 'Testing...';
+  try { const r = await api('ping'); $('setupMsg').textContent = 'Connected. Hi ' + r.name + '.'; setTimeout(showMain, 700); }
+  catch (e) { $('setupMsg').textContent = 'Could not connect: ' + e.message; }
+};
+
+// ---------- mode chips ----------
+document.querySelectorAll('.chip').forEach(ch => ch.onclick = () => {
+  if (inCall) return;
+  mode = ch.dataset.mode;
+  document.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === ch));
+  $('mockopts').hidden = mode !== 'mock';
+  $('fbCard').hidden = true;
+});
+
+// ---------- captions ----------
+function renderCaptions() {
+  const lines = transcript.slice(-10).map(x => ({ c: x.r, t: x.t }));
+  if (live.you) lines.push({ c: 'you', t: live.you });
+  if (live.kairos) lines.push({ c: 'kairos', t: live.kairos });
+  $('captions').innerHTML = '';
+  lines.forEach(l => { const d = document.createElement('div'); d.className = 'cap ' + l.c; d.textContent = l.t; $('captions').appendChild(d); });
+  $('captions').scrollTop = 1e9;
+}
+function flush(who) {
+  if (live[who].trim()) transcript.push({ r: who, t: live[who].trim() });
+  live[who] = '';
+}
+function historyTail() {
+  return transcript.filter(x => x.r !== 'tool').slice(-14).map(x => (x.r === 'you' ? 'Him: ' : 'You: ') + x.t).join('\n');
+}
+
+// ---------- audio out (24 kHz PCM from Gemini) ----------
+function b64ToInt16(b64) {
+  const bin = atob(b64), len = bin.length, bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+  return new Int16Array(bytes.buffer, 0, Math.floor(len / 2));
+}
+function play(b64, mime) {
+  const rate = Number(((mime || '').match(/rate=(\d+)/) || [])[1]) || 24000;
+  const pcm = b64ToInt16(b64);
+  const buf = playCtx.createBuffer(1, pcm.length, rate);
+  const ch = buf.getChannelData(0);
+  for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
+  const src = playCtx.createBufferSource();
+  src.buffer = buf; src.connect(playCtx.destination);
+  const t = Math.max(nextT, playCtx.currentTime + 0.03);
+  src.start(t); nextT = t + buf.duration;
+  sources.push(src);
+  src.onended = () => { sources = sources.filter(s => s !== src); if (!sources.length && inCall) setOrb('listening', muted ? 'Muted' : 'Listening'); };
+  setOrb('speaking', 'Speaking');
+}
+function stopPlayback() {
+  sources.forEach(s => { try { s.stop(); } catch (e) {} });
+  sources = []; nextT = 0;
+}
+
+// ---------- audio in (mic -> 16 kHz PCM) ----------
+const WORKLET = `
+class Rec extends AudioWorkletProcessor {
+  constructor() { super(); this.ratio = sampleRate / 16000; this.pos = 0; this.buf = new Int16Array(1600); this.n = 0; }
+  process(inputs) {
+    const ch = inputs[0] && inputs[0][0];
+    if (!ch) return true;
+    for (let i = 0; i < ch.length; i++) {
+      this.pos += 1;
+      if (this.pos >= this.ratio) {
+        this.pos -= this.ratio;
+        const s = Math.max(-1, Math.min(1, ch[i]));
+        this.buf[this.n++] = s < 0 ? s * 0x8000 : s * 0x7fff;
+        if (this.n === this.buf.length) { this.port.postMessage(this.buf.slice(0)); this.n = 0; }
+      }
+    }
+    return true;
+  }
+}
+registerProcessor('rec', Rec);`;
+
+function int16ToB64(int16) {
+  const bytes = new Uint8Array(int16.buffer);
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+async function startMic() {
+  if (worklet) return;
+  try { micCtx = new AudioContext({ sampleRate: 16000 }); } catch (e) { micCtx = new AudioContext(); }
+  await micCtx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' })));
+  const srcNode = micCtx.createMediaStreamSource(micStream);
+  worklet = new AudioWorkletNode(micCtx, 'rec');
+  worklet.port.onmessage = e => {
+    if (!session || muted) return;
+    try { session.sendRealtimeInput({ audio: { data: int16ToB64(e.data), mimeType: 'audio/pcm;rate=16000' } }); } catch (err) { }
+  };
+  const silent = micCtx.createGain(); silent.gain.value = 0;
+  srcNode.connect(worklet); worklet.connect(silent); silent.connect(micCtx.destination);
+}
+function stopMic() {
+  try { worklet && worklet.disconnect(); } catch (e) {}
+  try { micStream && micStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+  try { micCtx && micCtx.close(); } catch (e) {}
+  worklet = null; micStream = null; micCtx = null;
+}
+
+// ---------- Gemini Live session ----------
+function onMessage(m, id) {
+  if (id !== activeId && !(pending && pending.id === id)) return;
+  if (m.setupComplete && pending && pending.id === id) { pending.resolve(); pending = null; }
+  const sc = m.serverContent;
+  if (sc) {
+    if (sc.interrupted) { stopPlayback(); flush('kairos'); setOrb('listening', 'Listening'); }
+    if (sc.inputTranscription && sc.inputTranscription.text) { if (live.kairos) flush('kairos'); live.you += sc.inputTranscription.text; }
+    if (sc.outputTranscription && sc.outputTranscription.text) { if (live.you) flush('you'); live.kairos += sc.outputTranscription.text; }
+    const parts = (sc.modelTurn && sc.modelTurn.parts) || [];
+    parts.forEach(p => { if (p.inlineData && p.inlineData.data && /audio/.test(p.inlineData.mimeType || 'audio/pcm')) play(p.inlineData.data, p.inlineData.mimeType); });
+    if (sc.turnComplete) { flush('you'); flush('kairos'); }
+    renderCaptions();
+  }
+  if (m.toolCall && m.toolCall.functionCalls) runTools(m.toolCall.functionCalls);
+}
+
+const TOOL_LABEL = {
+  get_schedule: 'Checking your calendar', get_tasks: 'Checking your tasks', what_now: 'Working out what is next',
+  plan_day: 'Replanning the day', free_slots: 'Looking for free time', add_task: 'Adding a task', update_task: 'Updating a task',
+  add_event: 'Adding to calendar', cancel_event: 'Cancelling an event', recent_emails: 'Reading recent emails',
+  list_companies: 'Opening the placement tracker', update_company: 'Updating the tracker', company_prep: 'Building a prep pack (takes a moment)',
+  log_prep: 'Logging prep', draft_email: 'Drafting email, check Telegram to approve', get_sleep: 'Checking sleep data', save_feedback: 'Saving feedback'
+};
+async function runTools(calls) {
+  setOrb('thinking', 'Working');
+  const responses = [];
+  for (const fc of calls) {
+    transcript.push({ r: 'tool', t: TOOL_LABEL[fc.name] || fc.name });
+    renderCaptions();
+    let result;
+    try { result = (await api('tool', { name: fc.name, args: fc.args || {} })).result; }
+    catch (e) { result = { error: String(e.message || e) }; }
+    responses.push({ id: fc.id, name: fc.name, response: { result } });
+  }
+  try { if (session) session.sendToolResponse({ functionResponses: responses }); } catch (e) { console.warn(e); }
+}
+
+async function connect(model, apiVersion, token, withVoice) {
+  const id = ++connId;
+  const ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion } });
+  const config = {
+    responseModalities: [Modality.AUDIO],
+    systemInstruction: cfg.system,
+    inputAudioTranscription: {},
+    outputAudioTranscription: {}
+  };
+  if (cfg.tools && cfg.tools.length) config.tools = [{ functionDeclarations: cfg.tools }];
+  if (withVoice && cfg.voice) config.speechConfig = { voiceConfig: { prebuiltVoiceConfig: { voiceName: cfg.voice } } };
+  const ready = new Promise((resolve, reject) => {
+    pending = { id, resolve, reject };
+    setTimeout(() => { if (pending && pending.id === id) { pending = null; reject(new Error('timeout')); } }, 12000);
+  });
+  const s = await ai.live.connect({
+    model, config,
+    callbacks: {
+      onopen: () => {},
+      onmessage: m => onMessage(m, id),
+      onerror: e => console.warn('live error', e),
+      onclose: e => {
+        if (pending && pending.id === id) { const p = pending; pending = null; p.reject(new Error((e && e.reason) || 'closed')); return; }
+        if (id === activeId) onDropped(e);
+      }
+    }
+  });
+  try { await ready; } catch (e) { try { s.close(); } catch (x) {} throw e; }
+  activeId = id;
+  return s;
+}
+
+async function openSession(isReconnect) {
+  await loadSdk();
+  const domain = $('domain').value, company = $('company').value.trim();
+  cfg = await api('start', { mode, domain, company, history: isReconnect ? historyTail() : '' });
+  const attempts = [];
+  cfg.models.forEach(m => { attempts.push([m, 'v1beta', true]); attempts.push([m, 'v1beta', false]); attempts.push([m, 'v1alpha', true]); });
+  let token = cfg.token, lastErr = null;
+  for (let i = 0; i < attempts.length; i++) {
+    const [model, ver, voice] = attempts[i];
+    try { session = await connect(model, ver, token, voice); console.log('Connected', model, ver, voice); return; }
+    catch (e) { lastErr = e; console.warn('Attempt failed', model, ver, voice, e); token = (await api('token')).token; }
+  }
+  throw lastErr || new Error('Could not connect');
+}
+
+async function startCall() {
+  if (inCall) return;
+  $('fbCard').hidden = true;
+  setOrb('connecting', 'Connecting');
+  setStatus('Asking for the microphone...');
+  try {
+    playCtx = playCtx || new AudioContext({ sampleRate: 24000 });
+    await playCtx.resume();
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  } catch (e) {
+    setOrb('', 'Tap to talk'); setStatus('Microphone blocked. Allow it in Chrome site settings and try again.'); return;
+  }
+  inCall = true; ending = false; transcript = []; live = { you: '', kairos: '' }; reconnects = 0; muted = false;
+  $('mute').textContent = 'Mute';
+  setStatus('Connecting to Kairos...');
+  try {
+    await openSession(false);
+    await startMic();
+    startedAt = Date.now();
+    try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+    $('controls').hidden = false;
+    setOrb('listening', 'Listening');
+    setStatus(mode === 'mock' ? 'Interview on. Answer out loud.' : 'Talk any time. Tap End when done.');
+    session.sendClientContent({ turns: [{ role: 'user', parts: [{ text: mode === 'mock' ? 'I am ready, start the interview.' : '(He just opened voice mode. Greet him by name in one short line and ask what he needs.)' }] }], turnComplete: true });
+  } catch (e) {
+    console.error(e);
+    inCall = false; stopMic();
+    setOrb('', 'Tap to talk');
+    setStatus('Could not connect: ' + (e.message || e));
+  }
+}
+
+async function onDropped(e) {
+  session = null;
+  if (!inCall || ending) return;
+  if (reconnects >= 5) { setStatus('Connection lost. Tap End, then start again.'); return; }
+  reconnects++;
+  flush('you'); flush('kairos');
+  stopPlayback();
+  setOrb('connecting', 'Reconnecting');
+  setStatus('Refreshing the connection...');
+  try { await openSession(true); setOrb('listening', 'Listening'); setStatus('Back. Carry on.'); }
+  catch (err) { setStatus('Could not reconnect: ' + (err.message || err)); }
+}
+
+async function endCall() {
+  if (!inCall) return;
+  ending = true; inCall = false;
+  flush('you'); flush('kairos');
+  stopPlayback(); stopMic();
+  try { session && session.close(); } catch (e) {}
+  session = null; activeId = -1;
+  try { wakeLock && wakeLock.release(); } catch (e) {}
+  $('controls').hidden = true;
+  setOrb('thinking', 'Saving');
+  const minutes = Math.max(1, Math.round((Date.now() - startedAt) / 60000));
+  const spoken = transcript.filter(x => x.r !== 'tool');
+  setStatus(mode === 'mock' ? 'Scoring your interview, about 20 seconds...' : 'Saving the call...');
+  try {
+    const r = await api('end', { mode, domain: $('domain').value, company: $('company').value.trim(), minutes, transcript: spoken.slice(-80) });
+    if (r.feedback) { $('feedback').textContent = r.feedback; $('fbCard').hidden = false; setStatus('Feedback is also in Telegram.'); }
+    else setStatus('Call saved. ' + minutes + ' min.');
+  } catch (e) { setStatus('Call ended. Could not save: ' + e.message); }
+  setOrb('', 'Tap to talk');
+}
+
+$('orb').onclick = () => { if (!inCall) startCall(); else if (sources.length) { stopPlayback(); setOrb('listening', 'Listening'); } };
+$('end').onclick = endCall;
+$('mute').onclick = () => {
+  muted = !muted;
+  $('mute').textContent = muted ? 'Unmute' : 'Mute';
+  if (!sources.length) setOrb('listening', muted ? 'Muted' : 'Listening');
+};
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'visible' && inCall) { try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} }
+});
+
+// ---------- start ----------
+if (store.get('kairos_url') && store.get('kairos_code')) showMain(); else showSetup();
+</script>
+</body>
+</html>
